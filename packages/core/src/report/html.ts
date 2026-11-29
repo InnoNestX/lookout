@@ -17,7 +17,7 @@ const CSS = `
 *{box-sizing:border-box}body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",sans-serif}
 main{max-width:1180px;margin:0 auto}h1{margin:0;font-size:24px;letter-spacing:-.01em}h2{margin:28px 0 10px;font-size:16px}
 .sub{color:var(--mut);margin:4px 0 18px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.card b{display:block;font-size:24px;line-height:1.2}.card span{color:var(--mut);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.card b{display:block;font-size:24px;line-height:1.2}.card>span{color:var(--mut);font-size:12px}
 .bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--chip);margin:14px 0 6px}.bar i{display:block}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.info{color:var(--info)}
 .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.04em;border:1px solid currentColor}
@@ -57,6 +57,15 @@ function bar(totals: Totals): string {
   return `<div class="bar">${part(totals.passed, "ok")}${part(totals.flaky, "warn")}${part(totals.failed, "bad")}${part(totals.skipped, "info")}</div>`;
 }
 
+/** "readyMs: 1251" reads better as "ready 1,251 ms"; names without a unit suffix are shown as they are. */
+function metricLabel(name: string, value: number): string {
+  const unit = /^(.*?)\s?(Ms|ms|Kb)$/.exec(name);
+  const amount = value.toLocaleString("en-US");
+  if (!unit) return `${name} ${amount}`;
+  const words = (unit[1] as string).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return `${words} ${amount} ${unit[2] === "Kb" ? "KB" : "ms"}`;
+}
+
 function findingsTable(findings: Finding[]): string {
   if (findings.length === 0) return "";
   const rows = sortFindings(findings)
@@ -75,7 +84,7 @@ function caseBlock(item: CaseResult, shots: ReadonlyMap<string, string>): string
         .map((step) => `<tr><td>${esc(step.name)}</td><td class="${step.status === "failed" ? "bad" : step.status === "passed" ? "ok" : "warn"}">${esc(step.status)}</td><td class="n">${step.durationMs} ms</td><td>${esc(step.detail)}</td></tr>`)
         .join("")}</tbody></table>`
     : "";
-  const metrics = Object.entries(item.metrics).map(([name, value]) => `<span class="chip">${esc(name)}: ${esc(value)}</span>`).join("");
+  const metrics = Object.entries(item.metrics).map(([name, value]) => `<span class="chip">${esc(metricLabel(name, value))}</span>`).join("");
   // Each screenshot is embedded once per case, however many findings point at it.
   const images = [...new Set(item.screenshots)]
     .filter((name) => shots.has(name))

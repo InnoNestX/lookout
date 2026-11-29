@@ -1,0 +1,35 @@
+{
+  "name": "lookout",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scheduled production inspection, i18n audit and API checks on Playwright, with one pipeline for reports, publishing and alerts.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.30.3",
+  "scripts": {
+    "lookout": "tsx packages/cli/src/main.ts",
+    "inspection": "tsx packages/cli/src/main.ts run inspection",
+    "i18n": "tsx packages/cli/src/main.ts run i18n",
+    "api": "tsx packages/cli/src/main.ts run api",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test \"packages/*/src/**/*.test.ts\"",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@lookout/cli": "workspace:*",
+    "@lookout/core": "workspace:*",
+    "@lookout/pw": "workspace:*",
+    "@playwright/test": "1.65.1",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

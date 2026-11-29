@@ -1,0 +1,9 @@
+{
+  "name": "@lookout/pw",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./reporter": "./src/reporter.ts" },
+  "dependencies": { "@lookout/core": "workspace:*" },
+  "peerDependencies": { "@playwright/test": "*" }
+}

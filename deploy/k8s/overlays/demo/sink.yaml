@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lookout-sink
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/component: sink }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/component: sink }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 1001 }
+      containers:
+        - name: sink
+          image: ghcr.io/innonestx/lookout:latest
+          imagePullPolicy: IfNotPresent
+          args: ["sink", "--port", "8787", "--dir", "/tmp/sink"]
+          env:
+            - { name: LOOKOUT_PORTAL_SECRET, value: demo-only-secret }
+          ports: [{ containerPort: 8787 }]
+          readinessProbe:
+            httpGet: { path: /api/received, port: 8787 }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lookout-sink
+spec:
+  selector: { app.kubernetes.io/component: sink }
+  ports: [{ port: 8787, targetPort: 8787 }]

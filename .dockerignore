@@ -1,0 +1,14 @@
+node_modules/
+runs/
+test-results/
+playwright-report/
+.auth/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.git
+.github
+docs
+deploy/k8s

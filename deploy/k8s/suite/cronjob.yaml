@@ -1,0 +1,56 @@
+# The one CronJob every suite is made from. suites/<name> sets the name,
+# the schedule and which suite to run; nothing else is repeated.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: lookout
+spec:
+  schedule: "*/30 * * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1500
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            fsGroup: 1001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: lookout
+              image: ghcr.io/innonestx/lookout:latest
+              imagePullPolicy: IfNotPresent
+              # --soft: failed cases are reported through alerts, not through a failed Job.
+              args: ["run", "inspection", "--soft"]
+              envFrom:
+                - configMapRef:
+                    name: lookout-config
+                - secretRef:
+                    name: lookout-secrets
+                    optional: true
+              resources:
+                requests: { cpu: 500m, memory: 1Gi }
+                limits: { cpu: "2", memory: 2Gi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: data, mountPath: /data }
+                # Chromium needs more shared memory than the 64 MiB a pod gets by default.
+                - { name: shm, mountPath: /dev/shm }
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: lookout-data
+            - name: shm
+              emptyDir: { medium: Memory, sizeLimit: 1Gi }

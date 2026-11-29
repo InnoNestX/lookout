@@ -1,0 +1,23 @@
+# kubectl apply -k deploy/k8s/base
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: lookout
+resources:
+  - namespace.yaml
+  - storage.yaml
+  - ../suites/inspection
+  - ../suites/api
+  - ../suites/i18n
+labels:
+  - pairs: { app.kubernetes.io/name: lookout }
+    includeTemplates: true
+configMapGenerator:
+  - name: lookout-config
+    literals:
+      - LOOKOUT_TARGET=lyra
+      - LOOKOUT_TIMEZONE=UTC
+      - LOOKOUT_KEEP_RUNS=20
+      # Parallel browsers per run. Each needs roughly 500 MiB; raise it together with the memory limit.
+      - LOOKOUT_WORKERS=2
+generatorOptions:
+  disableNameSuffixHash: true

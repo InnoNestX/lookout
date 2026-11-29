@@ -1,0 +1,66 @@
+# Runs the suites on a schedule against the public Lyra demo, publishes each
+# run to the demo portal and sends alerts. Every setting is optional: with no
+# secrets the run still happens and its report is kept as a build artifact.
+name: Scheduled runs
+on:
+  schedule:
+    - cron: "*/30 * * * *" # inspection
+    - cron: "7 * * * *" # api
+    - cron: "23 */12 * * *" # i18n
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Suite to run
+        type: choice
+        options: [inspection, api, i18n]
+        default: inspection
+permissions:
+  contents: read
+concurrency:
+  group: lookout-${{ github.event.schedule || inputs.suite }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    env:
+      SUITE: ${{ inputs.suite || (github.event.schedule == '7 * * * *' && 'api') || (github.event.schedule == '23 */12 * * *' && 'i18n') || 'inspection' }}
+      HOME: /root
+      LOOKOUT_TIMEZONE: UTC
+      LOOKOUT_KEEP_RUNS: 3
+      LOOKOUT_PORTAL_URL: ${{ vars.LOOKOUT_PORTAL_URL }}
+      LOOKOUT_PORTAL_SECRET: ${{ secrets.LOOKOUT_PORTAL_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      LARK_WEBHOOK_URL: ${{ secrets.LARK_WEBHOOK_URL }}
+      LARK_WEBHOOK_SECRET: ${{ secrets.LARK_WEBHOOK_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      # The previous result and the alert state travel between runs, so an alert
+      # knows a repeat from a new failure and a recovery from an ordinary pass.
+      - uses: actions/cache/restore@v4
+        with:
+          path: runs
+          key: lookout-runs-${{ env.SUITE }}-${{ github.run_id }}
+          restore-keys: lookout-runs-${{ env.SUITE }}-
+      - run: pnpm lookout run "$SUITE" --soft
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: runs
+          key: lookout-runs-${{ env.SUITE }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.SUITE }}-report
+          path: |
+            runs/${{ env.SUITE }}/*/report.html
+            runs/${{ env.SUITE }}/*/result.json
+            runs/${{ env.SUITE }}/*/run.log
+          retention-days: 7

@@ -1,0 +1,10 @@
+# Runs and alert state live here, so a pod knows what the previous run found.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lookout-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi

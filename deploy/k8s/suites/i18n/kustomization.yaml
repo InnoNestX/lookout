@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../suite
+nameSuffix: -i18n
+patches:
+  - target: { kind: CronJob, name: lookout }
+    patch: |-
+      - { op: replace, path: /spec/schedule, value: "23 */12 * * *" }
+      - { op: replace, path: /spec/jobTemplate/spec/template/spec/containers/0/args, value: ["run", "i18n", "--soft"] }

@@ -1,0 +1,24 @@
+# The self-contained demo: the three CronJobs plus a sink that plays the
+# report portal, Telegram, Slack and Lark.
+#   kubectl apply -k deploy/k8s/overlays/demo
+#   kubectl -n lookout port-forward svc/lookout-sink 8787:8787
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: lookout
+resources:
+  - ../../base
+  - sink.yaml
+configMapGenerator:
+  - name: lookout-config
+    behavior: merge
+    literals:
+      - LOOKOUT_PORTAL_URL=http://lookout-sink:8787
+      - LOOKOUT_PORTAL_SECRET=demo-only-secret
+      - LOOKOUT_ALERT_ALWAYS=1
+      - TELEGRAM_API_BASE=http://lookout-sink:8787
+      - TELEGRAM_BOT_TOKEN=demo
+      - TELEGRAM_CHAT_ID=demo
+      - SLACK_WEBHOOK_URL=http://lookout-sink:8787/slack
+      - LARK_WEBHOOK_URL=http://lookout-sink:8787/lark
+generatorOptions:
+  disableNameSuffixHash: true

@@ -1,0 +1,46 @@
+# A complete demo with no accounts and no secrets of your own:
+#
+#   docker compose up --build
+#
+# `lookout` runs the three suites on a schedule against the public Lyra demo,
+# publishes each run and sends alerts. `sink` stands in for the report portal,
+# Telegram, Slack and Lark; open http://localhost:8787 to watch what arrives.
+# To use the real services, put their settings in .env (see .env.example) and
+# drop the stand-in values below.
+x-lookout: &lookout
+  build:
+    context: .
+    dockerfile: deploy/docker/Dockerfile
+  image: lookout:dev
+
+services:
+  sink:
+    <<: *lookout
+    command: ["sink", "--port", "8787", "--dir", "/data/sink"]
+    environment:
+      LOOKOUT_PORTAL_SECRET: demo-only-secret
+    ports: ["8787:8787"]
+    volumes: ["data:/data"]
+
+  lookout:
+    <<: *lookout
+    command: ["schedule"]
+    depends_on: [sink]
+    init: true
+    ipc: host
+    environment:
+      LOOKOUT_SCHEDULE: ${LOOKOUT_SCHEDULE:-inspection=30m,api=1h,i18n=12h}
+      LOOKOUT_TIMEZONE: ${LOOKOUT_TIMEZONE:-UTC}
+      LOOKOUT_PORTAL_URL: http://sink:8787
+      LOOKOUT_PORTAL_SECRET: demo-only-secret
+      LOOKOUT_ALERT_ALWAYS: "1"
+      TELEGRAM_API_BASE: http://sink:8787
+      TELEGRAM_BOT_TOKEN: demo
+      TELEGRAM_CHAT_ID: demo
+      SLACK_WEBHOOK_URL: http://sink:8787/slack
+      LARK_WEBHOOK_URL: http://sink:8787/lark
+      ALERT_WEBHOOK_URL: http://sink:8787/webhook
+    volumes: ["data:/data"]
+
+volumes:
+  data:

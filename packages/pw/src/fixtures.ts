@@ -1,13 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { test as base, type Page, type TestInfo } from "@playwright/test";
-import type { CaseResult, Finding, Severity, Step } from "@lookout/core";
+import type { CaseResult, Comparison, Finding, Severity, Step } from "@lookout/core";
 import { PageProbe } from "./probe.ts";
 import type { StepFn, Target } from "./target.ts";
 
 /** Attachment the reporter reads to build a case; see reporter.ts. */
 export const CASE_ATTACHMENT = "lookout-case";
-export type CaseRecord = Pick<CaseResult, "id" | "group" | "steps" | "findings" | "metrics" | "screenshots" | "tags">;
+export type CaseRecord = Pick<CaseResult, "id" | "group" | "steps" | "findings" | "metrics" | "screenshots" | "comparisons" | "tags">;
 
 const SCREENSHOT_DIR = path.join(process.env.LOOKOUT_RUN_DIR ?? "runs/adhoc", "screenshots");
 const FAILING: readonly Severity[] = ["critical", "major"];
@@ -22,6 +22,7 @@ export class Recorder {
   readonly findings: Finding[] = [];
   readonly metrics: Record<string, number> = {};
   readonly screenshots: string[] = [];
+  readonly comparisons: Comparison[] = [];
 
   constructor(private readonly info: TestInfo, private readonly meta: { id: string; group: string; tags: string[] }) {}
 
@@ -52,16 +53,21 @@ export class Recorder {
   }
 
   /** Saves a compact JPEG of the viewport into the run folder and returns its file name. */
-  async screenshot(page: Page, label: string): Promise<string | undefined> {
+  async screenshot(page: Page, label: string, options: { fullPage?: boolean } = {}): Promise<string | undefined> {
     const name = `${this.meta.id}-${label}`.replace(/[^a-z0-9._-]+/gi, "-").toLowerCase() + ".jpg";
     try {
       await fs.mkdir(SCREENSHOT_DIR, { recursive: true });
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, name), type: "jpeg", quality: 55, scale: "css", animations: "disabled" });
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, name), type: "jpeg", quality: 55, scale: "css", animations: "disabled", fullPage: options.fullPage ?? false });
       this.screenshots.push(name);
       return name;
     } catch {
       return undefined; // a page that has crashed cannot be photographed; the failure itself is already recorded
     }
+  }
+
+  /** Records a side-by-side screenshot pair for the report (before/after, locale A/B, prod/test). */
+  compare(cmp: Comparison): void {
+    this.comparisons.push(cmp);
   }
 
   /** Fails the test when anything serious was recorded. Minor findings stay in the report without failing it. */
@@ -73,7 +79,7 @@ export class Recorder {
   }
 
   async flush(): Promise<void> {
-    const body: CaseRecord = { ...this.meta, steps: this.steps, findings: this.findings, metrics: this.metrics, screenshots: this.screenshots };
+    const body: CaseRecord = { ...this.meta, steps: this.steps, findings: this.findings, metrics: this.metrics, screenshots: this.screenshots, comparisons: this.comparisons };
     await this.info.attach(CASE_ATTACHMENT, { body: JSON.stringify(body), contentType: "application/json" });
   }
 }

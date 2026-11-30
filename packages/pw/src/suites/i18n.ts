@@ -27,9 +27,14 @@ export function i18nSuite(test: LookoutTest, target: Target): void {
       for (const spec of pages) {
         test(spec.title, details({ id: `${locale.code}-${spec.id}`, group: locale.label, tags: [locale.code, ...(spec.tags ?? [])] }), async ({ page, record }) => {
           const data = watchData(page);
+          let baseShot: string | undefined;
           const reference = locale.baseline
             ? { nodes: [] as TextNode[] }
-            : await record.step(`Read the ${baseline.label} copy`, () => read(page, target, baseline, spec));
+            : await record.step(`Read the ${baseline.label} copy`, async () => {
+                const r = await read(page, target, baseline, spec);
+                baseShot = await record.screenshot(page, "baseline");
+                return r;
+              });
           const seen = await record.step(`Read the ${locale.label} copy`, () => read(page, target, locale, spec));
 
           const findings = await record.step("Check the copy", async () =>
@@ -48,8 +53,18 @@ export function i18nSuite(test: LookoutTest, target: Target): void {
 
           if (findings.length) {
             await mark(page, findings.flatMap((finding) => (finding.selector ? [finding.selector] : [])));
-            const shot = await record.screenshot(page, "findings");
-            for (const finding of findings) finding.screenshot = shot;
+          }
+          // Always keep a shot of the page as seen in this locale; mark it when there are findings.
+          const localeShot = await record.screenshot(page, findings.length ? "findings" : "page");
+          for (const finding of findings) finding.screenshot = localeShot;
+          if (!locale.baseline && baseShot && localeShot) {
+            const defects = findings.filter((f) => f.severity !== "info").length;
+            record.compare({
+              title: `${spec.title} — ${baseline.label} vs ${locale.label}`,
+              before: { label: baseline.label, screenshot: baseShot },
+              after: { label: locale.label, screenshot: localeShot },
+              note: defects ? `${defects} issue${defects === 1 ? "" : "s"} highlighted on the ${locale.label} page` : `No translation issues on this page`,
+            });
           }
           record.finding(...findings);
           record.assertClean();

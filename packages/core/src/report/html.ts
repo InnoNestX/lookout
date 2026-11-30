@@ -32,6 +32,11 @@ summary::-webkit-details-marker{display:none}summary small{color:var(--mut);font
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
 th{color:var(--mut);font-weight:600;border-top:0}td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .shot{max-width:260px;max-height:160px;border:1px solid var(--line);border-radius:6px;cursor:zoom-in}.shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cmp{margin-top:10px}.cmp>b{font-size:13px}.cmp .note{color:var(--mut);font-size:12px;margin:2px 0 6px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:760px}
+.pair figure{margin:0}.pair figcaption{color:var(--mut);font-size:11px;margin-bottom:4px}
+.pair img{width:100%;border:1px solid var(--line);border-radius:6px;cursor:zoom-in;display:block}
+@media (max-width:560px){.pair{grid-template-columns:1fr}}
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 10px}.tools button{font:inherit;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 .tools button[aria-pressed=true]{border-color:var(--info);color:var(--info)}
 footer{color:var(--mut);font-size:12px;margin-top:24px}
@@ -46,7 +51,7 @@ document.querySelectorAll('.tools button').forEach(function(button){button.addEv
   document.querySelectorAll('section.group').forEach(function(s){s.hidden=!s.querySelector('details:not([hidden])')});
 })});
 var zoom=document.getElementById('zoom');
-document.addEventListener('click',function(e){var t=e.target;if(t.classList&&t.classList.contains('shot')){zoom.firstElementChild.src=t.src;zoom.style.display='flex'}else if(zoom.contains(t)){zoom.style.display='none'}});
+document.addEventListener('click',function(e){var t=e.target;if(t.tagName==='IMG'&&(t.classList.contains('shot')||t.closest('.pair'))){zoom.firstElementChild.src=t.src;zoom.style.display='flex'}else if(zoom.contains(t)){zoom.style.display='none'}});
 `;
 
 const tone = (status: CaseResult["status"]) => (status === "failed" ? "bad" : status === "passed" ? "ok" : "warn");
@@ -78,6 +83,17 @@ function findingsTable(findings: Finding[]): string {
   return `<table><thead><tr><th>Severity</th><th>Kind</th><th>What</th><th>Where</th><th>Seen</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+function comparisonBlocks(item: CaseResult, shots: ReadonlyMap<string, string>): string {
+  const side = (shot: { label: string; screenshot: string }) => {
+    const src = shots.get(shot.screenshot);
+    return `<figure><figcaption>${esc(shot.label)}</figcaption>${src ? `<img loading="lazy" alt="${esc(shot.label)}" src="${src}">` : '<div class="note">(screenshot unavailable)</div>'}</figure>`;
+  };
+  return (item.comparisons ?? [])
+    .filter((cmp) => shots.has(cmp.before.screenshot) || shots.has(cmp.after.screenshot))
+    .map((cmp) => `<div class="cmp"><b>${esc(cmp.title)}</b>${cmp.note ? `<div class="note">${esc(cmp.note)}</div>` : ""}<div class="pair">${side(cmp.before)}${side(cmp.after)}</div></div>`)
+    .join("");
+}
+
 function caseBlock(item: CaseResult, shots: ReadonlyMap<string, string>): string {
   const steps = item.steps.length
     ? `<table><thead><tr><th>Step</th><th>Status</th><th>Time</th><th>Detail</th></tr></thead><tbody>${item.steps
@@ -85,15 +101,17 @@ function caseBlock(item: CaseResult, shots: ReadonlyMap<string, string>): string
         .join("")}</tbody></table>`
     : "";
   const metrics = Object.entries(item.metrics).map(([name, value]) => `<span class="chip">${esc(metricLabel(name, value))}</span>`).join("");
-  // Each screenshot is embedded once per case, however many findings point at it.
+  const comparisons = comparisonBlocks(item, shots);
+  // Single screenshots not already shown as part of a comparison pair.
+  const paired = new Set((item.comparisons ?? []).flatMap((cmp) => [cmp.before.screenshot, cmp.after.screenshot]));
   const images = [...new Set(item.screenshots)]
-    .filter((name) => shots.has(name))
+    .filter((name) => shots.has(name) && !paired.has(name))
     .map((name) => `<img class="shot" loading="lazy" alt="" src="${shots.get(name)}">`)
     .join("");
   const note = item.findings.length ? ` · ${item.findings.length} finding${item.findings.length === 1 ? "" : "s"}` : "";
   return `<details data-status="${item.status}" data-findings="${item.findings.length ? 1 : 0}"${item.status === "failed" ? " open" : ""}>` +
     `<summary><span class="tag ${tone(item.status)}">${STATUS_LABEL[item.status]}</span><span>${esc(item.title)}<small>${esc(note)}</small></span><small>${formatDuration(item.durationMs)}${item.retries ? ` · ${item.retries} retr${item.retries === 1 ? "y" : "ies"}` : ""}</small></summary>` +
-    `<div class="body">${item.error ? `<pre class="bad">${esc(item.error)}</pre>` : ""}${metrics ? `<div>${metrics}</div>` : ""}${steps}${findingsTable(item.findings)}${images ? `<div class="shots">${images}</div>` : ""}</div></details>`;
+    `<div class="body">${item.error ? `<pre class="bad">${esc(item.error)}</pre>` : ""}${metrics ? `<div>${metrics}</div>` : ""}${steps}${findingsTable(item.findings)}${comparisons}${images ? `<div class="shots">${images}</div>` : ""}</div></details>`;
 }
 
 export function renderReport(result: RunResult, screenshots: ReadonlyMap<string, string> = new Map()): string {

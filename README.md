@@ -28,6 +28,20 @@ language. It also listens to the JSON the page receives, so it can tell
 interface copy (a defect when untranslated) from content the server sent
 (reported for information). Product names do not drown the real findings.
 
+## What a run produces
+
+Every run writes four self-contained files (no external assets), so they open
+from disk, a static host, or a portal iframe:
+
+- **`report.html`** — the run, case by case, with **screenshot comparisons**
+  (inspection: each page at desktop and phone width; i18n: the page in the
+  baseline language beside the translated one, with issues outlined), findings,
+  steps and metrics.
+- **`playwright-report/index.html`** — a Playwright-style report: counts,
+  status filters, and expandable tests with their steps and errors.
+- **`run.log`** — a detailed, timestamped log, a line per case and step.
+- **`result.json`** — the machine-readable run, the source the others render from.
+
 ## Try it
 
 Node 22+ and pnpm.
@@ -56,6 +70,16 @@ Send a sample alert of any level to whatever is configured:
 
 ```bash
 pnpm lookout alert-demo P0     # P0 | P1 | P2 | P3 | OK
+```
+
+### Populate a portal with demo data
+
+`simulate` runs a suite once for real, then derives a short history of earlier
+runs from it (same screenshots, varied timings, the odd failure) so a fresh
+portal shows a populated run list and trend from the first visit:
+
+```bash
+pnpm lookout simulate inspection --runs 7 --days 6 --publish
 ```
 
 ## Point it at your own system

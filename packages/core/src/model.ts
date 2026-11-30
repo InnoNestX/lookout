@@ -35,6 +35,24 @@ export interface Step {
   detail?: string;
 }
 
+/** One screenshot: a label and the file name it is stored under in the run folder. */
+export interface Shot {
+  label: string;
+  screenshot: string;
+}
+
+/**
+ * Two screenshots shown side by side: the same page in two states (on load vs
+ * after interaction), two locales, or two environments. `note` says what to
+ * look for, e.g. "2 untranslated strings highlighted" or "LCP +0.4s".
+ */
+export interface Comparison {
+  title: string;
+  before: Shot;
+  after: Shot;
+  note?: string;
+}
+
 export interface CaseResult {
   id: string;
   title: string;
@@ -49,6 +67,8 @@ export interface CaseResult {
   /** Numbers worth trending: load time, response time, node count. */
   metrics: Record<string, number>;
   screenshots: string[];
+  /** Side-by-side screenshot pairs: before/after, locale A/B, prod/test. */
+  comparisons?: Comparison[];
   tags: string[];
 }
 

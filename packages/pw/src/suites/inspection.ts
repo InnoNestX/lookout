@@ -5,15 +5,35 @@ import type { Target } from "../target.ts";
 import { runCheck } from "./api.ts";
 
 const SIGNED_OUT = { cookies: [], origins: [] };
+const DESKTOP = { width: 1366, height: 800 };
+const MOBILE = { width: 390, height: 844 };
 
-/** Runs a UI case and always leaves a screenshot behind, pass or fail. */
-async function withEvidence(page: Page, record: Recorder, body: () => Promise<void>): Promise<void> {
+/**
+ * Runs a UI case, then asserts it is clean. A screenshot is always kept when
+ * the body throws; on success the caller decides what to capture (`always`
+ * keeps one anyway, for journeys that take no comparison of their own).
+ */
+async function withEvidence(page: Page, record: Recorder, body: () => Promise<void>, always = true): Promise<void> {
   try {
     await body();
-  } finally {
-    await record.screenshot(page, "page");
+    if (always) await record.screenshot(page, "page");
+  } catch (error) {
+    await record.screenshot(page, "failure");
+    throw error;
   }
   record.assertClean();
+}
+
+/** Captures the page at desktop and phone widths and records them as a side-by-side pair. */
+async function responsivePair(page: Page, record: Recorder, title: string): Promise<void> {
+  const desktop = await record.screenshot(page, "desktop");
+  await page.setViewportSize(MOBILE);
+  await page.waitForTimeout(500);
+  const mobile = await record.screenshot(page, "mobile");
+  await page.setViewportSize(DESKTOP);
+  if (desktop && mobile) {
+    record.compare({ title: `${title} — responsive`, before: { label: "Desktop · 1366", screenshot: desktop }, after: { label: "Mobile · 390", screenshot: mobile } });
+  }
 }
 
 /**
@@ -38,22 +58,28 @@ export function inspectionSuite(test: LookoutTest, target: Target): void {
     test.describe(group, () => {
       for (const spec of target.pages.filter((item) => item.group === group)) {
         test(spec.title, details({ id: spec.id, group, tags: spec.tags }), async ({ page, record, probe }) => {
-          await withEvidence(page, record, async () => {
-            const load = await record.step("Open the page", () => open(page, spec.path, spec.ready));
-            for (const [name, value] of Object.entries(load)) record.metric(name, value);
-            if (spec.budgetMs !== undefined && load.readyMs > spec.budgetMs) {
-              record.finding({ kind: "slow_page", severity: "minor", message: `Ready after ${load.readyMs} ms (budget ${spec.budgetMs} ms)`, route: spec.path });
-            }
-            if (spec.expectText?.length) {
-              await record.step("Expected content is shown", async () => {
-                for (const text of spec.expectText ?? []) await expect(page.getByText(text).first()).toBeVisible();
+          await withEvidence(
+            page,
+            record,
+            async () => {
+              const load = await record.step("Open the page", () => open(page, spec.path, spec.ready));
+              for (const [name, value] of Object.entries(load)) record.metric(name, value);
+              if (spec.budgetMs !== undefined && load.readyMs > spec.budgetMs) {
+                record.finding({ kind: "slow_page", severity: "minor", message: `Ready after ${load.readyMs} ms (budget ${spec.budgetMs} ms)`, route: spec.path });
+              }
+              if (spec.expectText?.length) {
+                await record.step("Expected content is shown", async () => {
+                  for (const text of spec.expectText ?? []) await expect(page.getByText(text).first()).toBeVisible();
+                });
+              }
+              await record.step("Background requests settle cleanly", async () => {
+                await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => undefined);
+                record.finding(...probe.findings(spec.path));
               });
-            }
-            await record.step("Background requests settle cleanly", async () => {
-              await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => undefined);
-              record.finding(...probe.findings(spec.path));
-            });
-          });
+              await record.step("Capture desktop and mobile", () => responsivePair(page, record, spec.title));
+            },
+            false,
+          );
         });
       }
     });

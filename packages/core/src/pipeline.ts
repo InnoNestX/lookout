@@ -6,6 +6,8 @@ import { buildAlert, decide, type Alert, type NotifyState } from "./notify/alert
 import { channelsFrom, deliver, type Channel, type Delivery } from "./notify/channels.ts";
 import { contentType, publishersFrom, reportUrl, type PublishOutcome, type Publisher } from "./publish/publishers.ts";
 import { renderReport } from "./report/html.ts";
+import { renderRunLog } from "./report/log.ts";
+import { renderPlaywrightReport } from "./report/playwright.ts";
 import { RUN_FILES, previousResult, pruneRuns, readResult, readState, writeState } from "./run.ts";
 
 /**
@@ -115,6 +117,13 @@ export const report: Stage = {
       if (type.startsWith("image/")) shots.set(name, `data:${type};base64,${(await fs.readFile(path.join(shotDir, name))).toString("base64")}`);
     }
     await fs.writeFile(path.join(ctx.dir, RUN_FILES.report), renderReport(ctx.result, shots));
+    const pwDir = path.join(ctx.dir, path.dirname(RUN_FILES.playwrightReport));
+    await fs.mkdir(pwDir, { recursive: true });
+    await fs.writeFile(path.join(ctx.dir, RUN_FILES.playwrightReport), renderPlaywrightReport(ctx.result));
+    // A detailed, readable log from the result; the raw runner output (if any) is kept below it.
+    const raw = await fs.readFile(path.join(ctx.dir, RUN_FILES.log), "utf8").catch(() => "");
+    const detailed = renderRunLog(ctx.result);
+    await fs.writeFile(path.join(ctx.dir, RUN_FILES.log), raw.trim() ? `${detailed}\n──────── runner output ────────\n${raw}` : detailed);
   },
 };
 

@@ -50,12 +50,18 @@ const TEXT = /^(text\/|application\/json)/;
 
 export const contentType = (name: string) => MIME[path.extname(name).toLowerCase()] ?? "application/octet-stream";
 
-/** Every file of a run folder, relative to it. Screenshots are already embedded in the report, so only top-level files travel. */
-async function topLevelFiles(dir: string): Promise<{ name: string; bytes: number }[]> {
+/**
+ * The files of a run that travel to a destination, each with its path relative
+ * to the run folder. Screenshots are embedded in the report, so only the
+ * top-level files plus the nested Playwright report go.
+ */
+async function runFiles(dir: string): Promise<{ name: string; bytes: number }[]> {
   const entries = await fs.readdir(dir, { withFileTypes: true });
   const files = await Promise.all(
     entries.filter((entry) => entry.isFile()).map(async (entry) => ({ name: entry.name, bytes: (await fs.stat(path.join(dir, entry.name))).size })),
   );
+  const pw = await fs.stat(path.join(dir, RUN_FILES.playwrightReport)).catch(() => null);
+  if (pw) files.push({ name: RUN_FILES.playwrightReport, bytes: pw.size });
   return files.sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -72,7 +78,7 @@ export async function indexEntry(dir: string, result: RunResult): Promise<RunInd
     totals: result.totals,
     passRate: result.passRate,
     findingsByKind: result.findingsByKind,
-    files: await topLevelFiles(dir),
+    files: await runFiles(dir),
   };
 }
 
@@ -130,7 +136,11 @@ export function staticSite(dir: string, options: { keepRuns: number; baseUrl?: s
       const destination = path.join(suiteRoot, "runs", result.slug);
       await fs.rm(destination, { recursive: true, force: true });
       await fs.mkdir(destination, { recursive: true });
-      for (const file of await topLevelFiles(source)) await fs.copyFile(path.join(source, file.name), path.join(destination, file.name));
+      for (const file of await runFiles(source)) {
+        const to = path.join(destination, file.name);
+        await fs.mkdir(path.dirname(to), { recursive: true });
+        await fs.copyFile(path.join(source, file.name), to);
+      }
 
       // The index is rebuilt from what is on disk, so it cannot drift from the folders.
       const slugs = (await fs.readdir(path.join(suiteRoot, "runs"))).sort().reverse();

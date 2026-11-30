@@ -7,6 +7,8 @@ export const RUN_FILES = {
   result: "result.json",
   report: "report.html",
   log: "run.log",
+  /** Playwright-style report, nested so the portal can serve it as its own tab. */
+  playwrightReport: "playwright-report/index.html",
   screenshots: "screenshots",
 } as const;
 

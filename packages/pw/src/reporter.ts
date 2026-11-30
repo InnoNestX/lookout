@@ -95,6 +95,7 @@ export default class LookoutReporter implements Reporter {
       findings: record.findings ?? [],
       metrics: record.metrics ?? {},
       screenshots: record.screenshots ?? [],
+      comparisons: record.comparisons ?? [],
       tags: record.tags ?? [],
     };
   }

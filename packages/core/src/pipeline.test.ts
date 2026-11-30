@@ -69,7 +69,7 @@ test("the static site keeps the newest runs and its index matches the folders", 
   assert.deepEqual((await fs.readdir(path.join(site, "inspection", "runs"))).sort(), ["2026-11-29_08-00-00", "2026-11-29_09-00-00"]);
   const index = JSON.parse(await fs.readFile(path.join(site, "inspection", "runs-index.json"), "utf8")) as { runs: { slug: string; status: string; files: { name: string }[] }[] };
   assert.deepEqual(index.runs.map((run) => [run.slug, run.status]), [["2026-11-29_09-00-00", "passed"], ["2026-11-29_08-00-00", "failed"]]);
-  assert.deepEqual(index.runs[0]?.files.map((file) => file.name), ["report.html", "result.json"]);
+  assert.deepEqual(index.runs[0]?.files.map((file) => file.name), ["playwright-report/index.html", "report.html", "result.json", "run.log"]);
 });
 
 test("old runs are pruned, and a recovery after a failure is announced", async () => {

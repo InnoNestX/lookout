@@ -14,8 +14,10 @@ async signIn(request) {
 ```
 
 Runs once per worker. The cookies it leaves are reused by every page and every
-API call. Read credentials from environment variables; only a public demo
-account belongs in the file as a default.
+API call. Read credentials from environment variables and keep them out of the
+file. A public demo needs none: `targets/lyra.ts` asks the portal for its
+one-click demo session (`{ demo: true }`) and only sends a password when
+`LYRA_PASSWORD` is set for a private deployment.
 
 ## Pages
 

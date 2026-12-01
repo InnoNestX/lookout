@@ -41,7 +41,7 @@ pnpm inspection        # 或 pnpm api、pnpm i18n
 open runs/inspection/*/report.html
 ```
 
-默认被测对象是公开的 [Lyra QA 演示站](https://demo-website-1ku.pages.dev)，演示账号就写在它的登录页上，所以不需要任何配置。
+默认被测对象是公开的 [Lyra QA 演示站](https://demo-website-1ku.pages.dev)，它的登录页可以一键进入演示账号，所以不需要任何配置，也不需要密码。
 
 ### 不要任何账号，跑通整个闭环
 

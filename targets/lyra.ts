@@ -1,18 +1,21 @@
 import { expect } from "@playwright/test";
-import { defineTarget, is, type ApiCheck, type PageSpec, type Shape } from "@lookout/pw";
+import { defineTarget, is, type ApiCheck, type JourneySpec, type PageSpec, type Shape } from "@lookout/pw";
 
 /**
  * Lyra QA portal: the public demo of a QA report portal for a cross-border
  * shop and wallet. It is a good default target because anyone can reach it:
  * it has a sign-in, a dozen real pages, two languages and two JSON APIs with
- * documented error cases. The demo account below is published on its own
- * sign-in page.
+ * documented error cases. Its sign-in page lets a visitor in with one click
+ * ("Use demo account") and the server hands out a read-only session, so no
+ * password is kept in this file.
  */
 const baseUrl = process.env.LYRA_BASE_URL ?? "https://demo-website-1ku.pages.dev";
 const username = process.env.LYRA_USERNAME ?? "lyra";
-const password = process.env.LYRA_PASSWORD ?? "lyra0455@demo.com";
+/** Only a private deployment has a password to type; the public demo signs in without one. */
+const password = process.env.LYRA_PASSWORD || undefined;
 
 const APP = "#root header, #root nav";
+const USERNAME_FIELD = 'input[autocomplete="username"], input[name="username"]';
 const page = (id: string, title: string, path: string, group: string, extra: Partial<PageSpec> = {}): PageSpec => ({
   id,
   title,
@@ -37,13 +40,40 @@ const shop = call("lyraapi");
 const DELIVERED_ORDER = "LYR-MW5HA39CA1";
 const pay = call("lyrapayapi");
 
+/** Typing real credentials is only possible where a password was supplied, i.e. against a private deployment. */
+const signInThroughForm = (secret: string): JourneySpec => ({
+  id: "sign-in-form",
+  title: "Sign in through the form",
+  group: "Sign-in",
+  anonymous: true,
+  tags: ["critical"],
+  // Before signing in, the app asks who you are and is told nobody.
+  expected: [/\/api\/me answered 401/],
+  async run(browserPage, step) {
+    await step("Signed-out visitors land on the sign-in page", async () => {
+      await browserPage.goto("/");
+      await expect(browserPage).toHaveURL(/\/login/);
+    });
+    await step("Submit the account", async () => {
+      await browserPage.locator(USERNAME_FIELD).first().fill(username);
+      await browserPage.locator('input[type="password"]').first().fill(secret);
+      await browserPage.locator('button[type="submit"]').first().click();
+    });
+    await step("The overview opens", async () => {
+      await expect(browserPage).not.toHaveURL(/\/login/, { timeout: 15_000 });
+      await expect(browserPage.locator(APP).first()).toBeVisible();
+    });
+  },
+});
+
 export default defineTarget({
   name: "lyra",
   baseUrl,
 
   async signIn(request) {
-    const response = await request.post("/api/login", { data: { username, password } });
-    expect(response.status(), "demo sign-in").toBe(200);
+    // The public demo hands out its read-only session without credentials.
+    const response = await request.post("/api/login", { data: password ? { username, password } : { demo: true } });
+    expect(response.status(), "sign-in").toBe(200);
   },
 
   locales: [
@@ -56,8 +86,8 @@ export default defineTarget({
 
   journeys: [
     {
-      id: "sign-in-form",
-      title: "Sign in through the form",
+      id: "sign-in-demo",
+      title: "Sign in with the demo account",
       group: "Sign-in",
       anonymous: true,
       tags: ["critical"],
@@ -68,10 +98,8 @@ export default defineTarget({
           await browserPage.goto("/");
           await expect(browserPage).toHaveURL(/\/login/);
         });
-        await step("Submit the demo account", async () => {
-          await browserPage.locator('input[autocomplete="username"], input[name="username"]').first().fill(username);
-          await browserPage.locator('input[type="password"]').first().fill(password);
-          await browserPage.locator('button[type="submit"]').first().click();
+        await step("Use the demo account", async () => {
+          await browserPage.getByRole("button", { name: "Use demo account" }).click();
         });
         await step("The overview opens", async () => {
           await expect(browserPage).not.toHaveURL(/\/login/, { timeout: 15_000 });
@@ -79,6 +107,7 @@ export default defineTarget({
         });
       },
     },
+    ...(password ? [signInThroughForm(password)] : []),
     {
       id: "sign-in-rejects-wrong-password",
       title: "A wrong password is rejected",
@@ -88,7 +117,7 @@ export default defineTarget({
       async run(browserPage, step) {
         await step("Submit a wrong password", async () => {
           await browserPage.goto("/login");
-          await browserPage.locator('input[autocomplete="username"], input[name="username"]').first().fill(username);
+          await browserPage.locator(USERNAME_FIELD).first().fill(username);
           await browserPage.locator('input[type="password"]').first().fill("not-the-password");
           await browserPage.locator('button[type="submit"]').first().click();
         });

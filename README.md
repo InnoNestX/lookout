@@ -54,7 +54,7 @@ open runs/inspection/*/report.html
 ```
 
 The default target is the public [Lyra QA demo](https://demo-website-1ku.pages.dev);
-its demo account is published on its own sign-in page, so this works with no setup.
+its sign-in page lets anyone in with one click, so this works with no setup and no password.
 
 ### The whole loop, no accounts
 
